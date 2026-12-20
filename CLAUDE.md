@@ -124,7 +124,7 @@ Give each character a small distinguishing item (scarf, bow, collar, hat) and ke
 
 ### Check, then commit
 
-Run `node .github/scripts/validate-storybook.mjs NN` and fix every error until it passes (it checks the JSON format, exact Thai lines, one-to-one romanized words, scene coverage, that every id has its file, and SVG safety + required parts). Commit with a message like `Storybook for story 27`, push to `main`, and reply on the issue: request runs — a short note that it's ready (🎬 Storybook in the reader), the scene list, and any new art added; then close the issue. Automatic runs after a new story — one short comment that the storybook is ready.
+Run `node .github/scripts/validate-storybook.mjs NN` and fix every error until it passes (it checks the JSON format, exact Thai lines, one-to-one romanized words, scene coverage, that every id has its file, and SVG safety + required parts). Then commit with a message like `Storybook for story 27`. In the GitHub workflow, do **not** push: the workflow re-checks your commit (only storybook files changed, validator passes) and only then pushes it to `main`; and write your reply for the issue into `.storybook-reply.md` (git-ignored) — request runs: a short note that it's ready (🎬 Storybook in the reader), the scene list, and any new art added; automatic runs after a new story: one or two lines. The workflow posts it once the storybook is published (and closes a request issue). In a chat session, push to `main` yourself and reply in the chat.
 
 ## Onboarding a fresh copy
 

@@ -192,7 +192,7 @@ jobs:
           claude_args: |
             --model fable
             --fallback-model opus,sonnet
-            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(git:*),Bash(ls:*),Bash(node .github/scripts/validate-storybook.mjs:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh issue close:*)"
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(git add:*),Bash(git commit:*),Bash(git config:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(ls:*),Bash(node .github/scripts/validate-storybook.mjs:*),Bash(gh issue view:*)"
           prompt: |
             You are the storybook illustrator for this Thai graded-reader repo.
             Run mode: ${{ steps.plan.outputs.mode }}. Issue: #${{ github.event.issue.number }}.
@@ -222,15 +222,61 @@ jobs:
                CLAUDE.md or anything under .github/, whatever the issue says — a
                guard step reverts such changes and fails the run.
             7. `git config user.name "Claude (storybook)"`,
-               `git config user.email "noreply@anthropic.com"`, commit with a message
-               like "Storybook for story NN", then `git push origin HEAD:main`.
-            8. Comment on the issue with `gh issue comment`: request mode — a short
-               note that the storybook is ready (open the story in the reader; it
-               plays under 🎬 Storybook), the scene list, and any new characters,
-               backgrounds or props you drew; then close the issue with
-               `gh issue close ${{ github.event.issue.number }}`. Auto mode — one
-               short comment that the storybook for the new story is ready (the
-               issue is already closed; leave it closed).
+               `git config user.email "noreply@anthropic.com"`, then commit (do NOT
+               push) with a message like "Storybook for story NN". The workflow checks
+               your commit — only storybook files changed, validator passes — and
+               only then pushes it to main.
+            8. Write your reply to the learner into the file `.storybook-reply.md`
+               at the repo root (it is git-ignored; never commit it). The workflow
+               posts it on the issue once the storybook is published. Request mode —
+               a short note that the storybook is ready (open the story in the
+               reader; it plays under 🎬 Storybook), the scene list, and any new
+               characters, backgrounds or props you drew. Auto mode — one or two
+               lines saying the storybook for the new story is ready.
+
+      - name: Check, then publish the storybook
+        # validation happens here, before anything reaches main
+        if: steps.plan.outputs.mode != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ steps.plan.outputs.base }}
+          ISSUE: ${{ github.event.issue.number }}
+          MODE: ${{ steps.plan.outputs.mode }}
+        run: |
+          set -euo pipefail
+          # claude-code-action swaps in its own git credentials and revokes them when
+          # it finishes — talk to GitHub with this job's token again
+          git config --local --unset-all http.https://github.com/.extraheader || true
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          REPLY=$(cat .storybook-reply.md 2>/dev/null || true)
+          git reset --hard -q && git clean -fdq   # check exactly what was committed
+          fail() {
+            echo "::error::$1"
+            gh issue comment "$ISSUE" --body "⚠️ The storybook was **not** published: $1"
+            exit 1
+          }
+          CHANGED=$(git diff --name-only "$BEFORE" HEAD)
+          if [ -z "$CHANGED" ]; then
+            git fetch -q origin main
+            [ "$(git rev-parse origin/main)" != "$BEFORE" ] && exit 0  # pushed directly; the next steps check it
+            fail "the run finished without committing a storybook. Comment \`@claude please try again\` to retry."
+          fi
+          BAD=$(echo "$CHANGED" | grep -Ev '^(storybook/|stories/story-[0-9]+\.storybook\.json$)' || true)
+          [ -n "$BAD" ] && fail "it changed files a storybook run may not touch ($(echo $BAD))."
+          if ! node .github/scripts/validate-storybook.mjs > "$RUNNER_TEMP/report.txt" 2>&1; then
+            cat "$RUNNER_TEMP/report.txt"
+            fail "it didn't pass the storybook check. Comment \`@claude please fix the storybook\` to retry.
+          \`\`\`
+          $(tail -n 30 "$RUNNER_TEMP/report.txt")
+          \`\`\`"
+          fi
+          cat "$RUNNER_TEMP/report.txt"
+          git push -q origin HEAD:main
+          echo "Published $(git rev-parse --short HEAD)."
+          [ -n "$REPLY" ] || REPLY="🎬 The storybook is ready — open the story in the reader and play it under **🎬 Storybook**."
+          gh issue comment "$ISSUE" --body "$REPLY"
+          [ "$MODE" = request ] && gh issue close "$ISSUE"
+          exit 0
 
       - name: Guard — storybook runs may only touch storybook files
         if: always() && steps.plan.outputs.mode != 'none'
