@@ -75,9 +75,9 @@ Ids are lowercase ASCII slugs (`kong`, `momo-house`, `rice-bowl`). Character ids
 `cast.json`:
 ```json
 { "narrator": { "voice": { "pitch": 1, "rate": 1 } },
-  "characters": { "kong": { "name": "ก้อง", "animal": "elephant (m)", "voice": { "pitch": 0.6, "rate": 0.9 } } } }
+  "characters": { "kong": { "name": "ก้อง", "animal": "elephant (m)", "voice": { "pitch": 0.6, "rate": 0.9, "gender": "male" } } } }
 ```
-`pitch` 0.1–2 (1 = normal; big/old/male lower, small/young higher), `rate` 0.5–1.5 multiplier on the learner's speed setting. Make voices of characters who talk to each other clearly different.
+`pitch` 0.1–2 (1 = normal; big/old/male lower, small/young higher), `rate` 0.5–1.5 multiplier on the learner's speed setting. Make voices of characters who talk to each other clearly different. `gender` (`"male"` / `"female"`, optional): when the device has Thai voices of both genders (e.g. Microsoft Edge's Niwat and Premwadee), the reader gives the character a voice of that gender and only nudges the pitch. Set it from the stories themselves — the particle the character speaks with (ครับ → male, ค่ะ/คะ → female) — and leave it out until a story establishes it.
 
 ### `stories/story-NN.storybook.json`
 

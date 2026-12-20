@@ -109,6 +109,7 @@ if (existsSync(castPath)) {
     const v = (c && c.voice) || {};
     if (!isNum(v.pitch) || v.pitch < 0.1 || v.pitch > 2) err(where, "voice.pitch must be a number 0.1–2");
     if (!isNum(v.rate) || v.rate < 0.5 || v.rate > 1.5) err(where, "voice.rate must be a number 0.5–1.5");
+    if (v.gender != null && v.gender !== "male" && v.gender !== "female") err(where, `voice.gender must be "male" or "female" (or left out)`);
     if (!existsSync(join(ROOT, `storybook/characters/${id}.svg`))) err(where, `no sheet storybook/characters/${id}.svg`);
   }
 }
