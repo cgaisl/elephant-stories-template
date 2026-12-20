@@ -47,8 +47,9 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: |
-            --model fable
-            --fallback-model opus,sonnet
+            --model claude-opus-5-5
+            --effort high
+            --fallback-model fable,sonnet
             --allowedTools "Read,Write,Edit,Glob,Grep,Bash(git:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh issue close:*)"
           prompt: |
             You are the reading tutor for this Thai graded-reader repo. The learner
@@ -190,8 +191,9 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: |
-            --model fable
-            --fallback-model opus,sonnet
+            --model claude-opus-5-5
+            --effort high
+            --fallback-model fable,sonnet
             --allowedTools "Read,Write,Edit,Glob,Grep,Bash(git add:*),Bash(git commit:*),Bash(git config:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(ls:*),Bash(node .github/scripts/validate-storybook.mjs:*),Bash(gh issue view:*)"
           prompt: |
             You are the storybook illustrator for this Thai graded-reader repo.
