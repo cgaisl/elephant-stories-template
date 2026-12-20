@@ -54,6 +54,28 @@ workflow. (It can't see the Claude App installation or the repo secret —
 those only show up when your first `@claude` issue gets answered, under the
 repo's **Actions** tab.)
 
+## 5. Animated storybooks (optional, no extra setup)
+
+The same workflow can draw an animated storybook for any story — scenes,
+character voices, and Thai / romanization / English subtitles, played in the
+reader under **🎬 Storybook**. It needs nothing beyond the steps above:
+
+- **One story:** open it in the reader and press **🎨 Make storybook** (or
+  **↻ Regenerate** on one that has a storybook). That opens a prefilled
+  `Storybook request: story N` issue; submit it, and the storybook appears a
+  few minutes later (hit ↻).
+- **Every new story:** ask for it in a request ("storybooks for new stories
+  from now on"), or set `- Storybooks: on` under *Current calibration* in
+  `PROFILE.md` yourself. Each new story then gets a storybook in a second
+  step of the same run, after the story itself is delivered.
+
+Storybook runs only ever add `stories/story-NN.storybook.json` and art under
+`storybook/`; a guard reverts anything else, and every storybook passes
+`.github/scripts/validate-storybook.mjs` before it counts as done. The
+browser voice comes from your device: if the reader says there's no Thai
+voice, install one in your system's speech settings (the pictures and
+subtitles work without it — step through with ‹ ›).
+
 Note on usage accounting: automated runs may draw from a separate monthly
 credit pool included with your subscription rather than interactive session
 limits — check <https://platform.claude.com/settings/usage> if curious.

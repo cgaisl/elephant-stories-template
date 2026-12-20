@@ -26,9 +26,24 @@ your own Claude subscription. Nothing is shared.
 | `CLAUDE.md` | the tutoring method — static; automation may never edit it (a CI guard reverts violations) |
 | `PROFILE.md` | who you are as a learner: level, calibration, story-world cast, progression, durable preferences |
 | `VOCABULARY.md` | the ledger of every word you know — the single source of truth that keeps stories ~90%+ comprehensible |
-| `stories/` | your reading history, one markdown file per story |
-| `.github/workflows/claude-story.yml` | turns a "new story" issue into a story and replies with teaching notes |
+| `stories/` | your reading history, one markdown file per story (plus `story-NN.storybook.json` for stories that have an animated storybook) |
+| `storybook/` | shared storybook art, drawn by the tutor as SVG: `cast.json` (character voices), `characters/`, `backgrounds/`, `props/` |
+| `.github/workflows/claude-story.yml` | turns a "new story" issue into a story and replies with teaching notes; also draws storybooks |
+| `.github/scripts/validate-storybook.mjs` | the storybook check the workflow runs before anything is committed |
 
 Requests in plain language work: "beach theme", "zero new words today",
 "harder", or from-now-on preferences ("~20 new words per story from now
 on"), which get recorded in your profile.
+
+## Animated storybooks (optional)
+
+Any story can also become an animated picture book: illustrated scenes with
+your story's cast, narrated line by line in your browser's Thai voice (each
+character in their own voice), with Thai / romanization / English subtitles
+you toggle independently. The tutor draws everything itself as SVG — no
+image or speech services, no extra keys or cost beyond your Claude
+subscription. Get one for a single story with the reader's **🎨 Make
+storybook** button, or ask for them on every new story from now on
+("storybooks for new stories from now on") — that sets `- Storybooks: on` in
+your profile. The format and drawing rules are in `CLAUDE.md`, "Animated
+storybooks".
