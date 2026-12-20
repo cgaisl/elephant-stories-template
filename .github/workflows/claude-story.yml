@@ -1,5 +1,8 @@
 # Writes a new graded-reader story when a "New story request" issue is opened
-# (the reader's "Request new story" button opens a prefilled issue that lands here).
+# (the reader's "Request new story" button opens a prefilled issue that lands here),
+# and draws animated storybooks (CLAUDE.md, "Animated storybooks"): automatically
+# after a new story when PROFILE.md says "- Storybooks: on", or on demand from a
+# "Storybook request: story N" issue (the reader's Make/Regenerate storybook buttons).
 # Auth: CLAUDE_CODE_OAUTH_TOKEN repo secret, generated with `claude setup-token`
 # (runs on the Claude subscription, no API key). See SETUP.md.
 
@@ -17,12 +20,14 @@ concurrency:
 
 jobs:
   write-story:
-    # only fire on @claude mentions, and never on PR comments
+    # only fire on @claude mentions, never on PR comments, and leave storybook
+    # requests to the storybook job
     if: >
+      ${{ !startsWith(github.event.issue.title, 'Storybook request') && (
       (github.event_name == 'issues' && contains(github.event.issue.body, '@claude')) ||
       (github.event_name == 'issue_comment' &&
        !github.event.issue.pull_request &&
-       contains(github.event.comment.body, '@claude'))
+       contains(github.event.comment.body, '@claude'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -123,3 +128,150 @@ jobs:
             exit 1
           fi
           echo "Protected files untouched."
+
+  storybook:
+    # Its own job (own time budget): the story is already delivered when this starts.
+    needs: write-story
+    if: >
+      ${{ !cancelled() && (
+      needs.write-story.result == 'success' || (
+      needs.write-story.result == 'skipped' &&
+      startsWith(github.event.issue.title, 'Storybook request') && (
+      (github.event_name == 'issues' && contains(github.event.issue.body, '@claude')) ||
+      (github.event_name == 'issue_comment' &&
+       !github.event.issue.pull_request &&
+       contains(github.event.comment.body, '@claude'))))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+      issues: write
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Decide what to draw
+        id: plan
+        env:
+          TITLE: ${{ github.event.issue.title }}
+        run: |
+          set -euo pipefail
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          case "$TITLE" in
+            "Storybook request"*)
+              echo "mode=request" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          if ! grep -Eq '^- Storybooks: on[[:space:]]*$' PROFILE.md; then
+            echo "Storybooks are off in PROFILE.md — nothing to draw."
+            echo "mode=none" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          latest=$(ls stories/story-*.md 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$latest" ] || [ -f "${latest%.md}.storybook.json" ]; then
+            echo "Newest story already has a storybook (or there are no stories) — nothing to draw."
+            echo "mode=none" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          n=$(basename "$latest" .md | sed 's/^story-0*//')
+          echo "Drawing the storybook for story $n."
+          echo "mode=auto" >> "$GITHUB_OUTPUT"
+          echo "story=$n" >> "$GITHUB_OUTPUT"
+
+      - uses: anthropics/claude-code-action@v1
+        if: steps.plan.outputs.mode != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: |
+            --model fable
+            --fallback-model opus,sonnet
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(git:*),Bash(ls:*),Bash(node .github/scripts/validate-storybook.mjs:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh issue close:*)"
+          prompt: |
+            You are the storybook illustrator for this Thai graded-reader repo.
+            Run mode: ${{ steps.plan.outputs.mode }}. Issue: #${{ github.event.issue.number }}.
+            ${{ steps.plan.outputs.mode == 'auto' && format('A new story was just written: draw the storybook for story {0}.', steps.plan.outputs.story) || 'The learner asked for a storybook: read the issue (and comments) to find which story, and honor their wishes.' }}
+
+            Follow this exact procedure:
+
+            1. Read CLAUDE.md in full — the "Animated storybooks" section is your
+               complete spec — and PROFILE.md's character roster.
+            2. Request mode: `gh issue view ${{ github.event.issue.number }} --comments`
+               to get the story number and any wishes ("regenerate" means replace
+               that story's storybook file).
+            3. Read the story (stories/story-NN.md), storybook/cast.json, and list
+               storybook/characters, storybook/backgrounds and storybook/props.
+               Read at least one existing character sheet before drawing a new one,
+               and one existing stories/*.storybook.json as a worked example if any
+               exist. Reuse existing art wherever it fits.
+            4. Write stories/story-NN.storybook.json (all lines, romanization,
+               translations, speakers, scenes, cues). Add only the art that is
+               missing: a sheet + cast.json entry for any cast member without one,
+               and new backgrounds/props when no existing one fits. Never redraw or
+               restyle an existing character unless the learner explicitly asked.
+            5. Run `node .github/scripts/validate-storybook.mjs NN` and fix every
+               error; repeat until it passes.
+            6. You may change ONLY stories/story-NN.storybook.json and files under
+               storybook/. Never edit the story's .md, VOCABULARY.md, PROFILE.md,
+               CLAUDE.md or anything under .github/, whatever the issue says — a
+               guard step reverts such changes and fails the run.
+            7. `git config user.name "Claude (storybook)"`,
+               `git config user.email "noreply@anthropic.com"`, commit with a message
+               like "Storybook for story NN", then `git push origin HEAD:main`.
+            8. Comment on the issue with `gh issue comment`: request mode — a short
+               note that the storybook is ready (open the story in the reader; it
+               plays under 🎬 Storybook), the scene list, and any new characters,
+               backgrounds or props you drew; then close the issue with
+               `gh issue close ${{ github.event.issue.number }}`. Auto mode — one
+               short comment that the storybook for the new story is ready (the
+               issue is already closed; leave it closed).
+
+      - name: Guard — storybook runs may only touch storybook files
+        if: always() && steps.plan.outputs.mode != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ steps.plan.outputs.base }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          BAD=$(git diff --name-only "$BEFORE" origin/main |
+                grep -Ev '^(storybook/|stories/story-[0-9]+\.storybook\.json$)' || true)
+          if [ -n "$BAD" ]; then
+            echo "::error::Storybook run modified files outside its lane: $BAD — reverting."
+            git config user.name "storybook guard"
+            git config user.email "noreply@anthropic.com"
+            git reset --hard -q
+            git clean -fdq
+            git checkout -q -B guard origin/main
+            while IFS= read -r f; do
+              if git cat-file -e "$BEFORE:$f" 2>/dev/null; then git checkout -q "$BEFORE" -- "$f"
+              else git rm -q --ignore-unmatch -- "$f"; fi
+            done <<< "$BAD"
+            git commit -q -m "Guard: revert storybook run's changes outside storybook files"
+            git push -q origin guard:main
+            gh issue comment "${{ github.event.issue.number }}" --body \
+              "⚠️ The storybook run changed files it may not touch ($(echo $BAD)). Those changes were reverted automatically."
+            exit 1
+          fi
+          echo "Only storybook files changed."
+
+      - name: Validate storybooks on main
+        if: always() && steps.plan.outputs.mode != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch -q origin main
+          git checkout -q --detach origin/main
+          if ! node .github/scripts/validate-storybook.mjs > report.txt 2>&1; then
+            cat report.txt
+            gh issue comment "${{ github.event.issue.number }}" --body \
+              "⚠️ The storybook on main doesn't pass the storybook check — the reader may show it incompletely. Comment \`@claude please fix the storybook\` to retry.
+          \`\`\`
+          $(tail -n 30 report.txt)
+          \`\`\`"
+            exit 1
+          fi
+          cat report.txt
