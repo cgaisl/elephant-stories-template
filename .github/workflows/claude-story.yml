@@ -105,6 +105,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # claude-code-action swaps in its own git credentials and revokes them when
+          # it finishes — talk to GitHub with this job's token again
+          git config --local --unset-all http.https://github.com/.extraheader || true
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git fetch origin main
           BEFORE="${{ github.sha }}"
           CHANGED=$(git diff --name-only "$BEFORE" origin/main -- CLAUDE.md .github/ || true)
@@ -235,6 +239,10 @@ jobs:
           BEFORE: ${{ steps.plan.outputs.base }}
         run: |
           set -euo pipefail
+          # claude-code-action swaps in its own git credentials and revokes them when
+          # it finishes — talk to GitHub with this job's token again
+          git config --local --unset-all http.https://github.com/.extraheader || true
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git fetch origin main
           BAD=$(git diff --name-only "$BEFORE" origin/main |
                 grep -Ev '^(storybook/|stories/story-[0-9]+\.storybook\.json$)' || true)
@@ -263,6 +271,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # claude-code-action swaps in its own git credentials and revokes them when
+          # it finishes — talk to GitHub with this job's token again
+          git config --local --unset-all http.https://github.com/.extraheader || true
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git fetch -q origin main
           git checkout -q --detach origin/main
           if ! node .github/scripts/validate-storybook.mjs > report.txt 2>&1; then
