@@ -166,6 +166,10 @@ jobs:
         run: |
           set -euo pipefail
           echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # the run's commits carry this identity, so the guard can tell them from
+          # anyone else's pushes to main while the run was working
+          git config user.name "Claude (storybook)"
+          git config user.email "claude-storybook@users.noreply.github.com"
           case "$TITLE" in
             "Storybook request"*)
               echo "mode=request" >> "$GITHUB_OUTPUT"; exit 0 ;;
@@ -194,7 +198,7 @@ jobs:
             --model claude-opus-5-5
             --effort high
             --fallback-model fable,sonnet
-            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(git add:*),Bash(git commit:*),Bash(git config:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(ls:*),Bash(node .github/scripts/validate-storybook.mjs:*),Bash(gh issue view:*)"
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(ls:*),Bash(node .github/scripts/validate-storybook.mjs:*),Bash(gh issue view:*)"
           prompt: |
             You are the storybook illustrator for this Thai graded-reader repo.
             Run mode: ${{ steps.plan.outputs.mode }}. Issue: #${{ github.event.issue.number }}.
@@ -223,11 +227,10 @@ jobs:
                storybook/. Never edit the story's .md, VOCABULARY.md, PROFILE.md,
                CLAUDE.md or anything under .github/, whatever the issue says — a
                guard step reverts such changes and fails the run.
-            7. `git config user.name "Claude (storybook)"`,
-               `git config user.email "noreply@anthropic.com"`, then commit (do NOT
-               push) with a message like "Storybook for story NN". The workflow checks
-               your commit — only storybook files changed, validator passes — and
-               only then pushes it to main.
+            7. Commit (git identity is already set up; do NOT push) with a message
+               like "Storybook for story NN". The workflow checks your commit — only
+               storybook files changed, validator passes — and only then pushes it
+               to main.
             8. Write your reply to the learner into the file `.storybook-reply.md`
                at the repo root (it is git-ignored; never commit it). The workflow
                posts it on the issue once the storybook is published. Request mode —
@@ -257,23 +260,31 @@ jobs:
             gh issue comment "$ISSUE" --body "⚠️ The storybook was **not** published: $1"
             exit 1
           }
-          CHANGED=$(git diff --name-only "$BEFORE" HEAD)
-          if [ -z "$CHANGED" ]; then
-            git fetch -q origin main
-            [ "$(git rev-parse origin/main)" != "$BEFORE" ] && exit 0  # pushed directly; the next steps check it
+          if [ -z "$(git log --format=%H "$BEFORE"..HEAD)" ]; then
             fail "the run finished without committing a storybook. Comment \`@claude please try again\` to retry."
           fi
-          BAD=$(echo "$CHANGED" | grep -Ev '^(storybook/|stories/story-[0-9]+\.storybook\.json$)' || true)
-          [ -n "$BAD" ] && fail "it changed files a storybook run may not touch ($(echo $BAD))."
-          if ! node .github/scripts/validate-storybook.mjs > "$RUNNER_TEMP/report.txt" 2>&1; then
-            cat "$RUNNER_TEMP/report.txt"
-            fail "it didn't pass the storybook check. Comment \`@claude please fix the storybook\` to retry.
+          # main may have moved while the run was drawing (another story, a manual
+          # push): replay the storybook commit on top, then check what would land
+          for attempt in 1 2 3; do
+            git fetch -q origin main
+            if ! git rebase -q origin/main; then
+              git rebase --abort || true
+              fail "main changed while it was being drawn and the storybook no longer applies cleanly. Comment \`@claude please try again\` to redo it."
+            fi
+            BAD=$(git diff --name-only origin/main HEAD | grep -Ev '^(storybook/|stories/story-[0-9]+\.storybook\.json$)' || true)
+            [ -n "$BAD" ] && fail "it changed files a storybook run may not touch ($(echo $BAD))."
+            if ! node .github/scripts/validate-storybook.mjs > "$RUNNER_TEMP/report.txt" 2>&1; then
+              cat "$RUNNER_TEMP/report.txt"
+              fail "it didn't pass the storybook check. Comment \`@claude please fix the storybook\` to retry.
           \`\`\`
           $(tail -n 30 "$RUNNER_TEMP/report.txt")
           \`\`\`"
-          fi
-          cat "$RUNNER_TEMP/report.txt"
-          git push -q origin HEAD:main
+            fi
+            cat "$RUNNER_TEMP/report.txt"
+            git push -q origin HEAD:main && break
+            [ "$attempt" = 3 ] && fail "pushing to main kept failing. Comment \`@claude please try again\` to retry."
+            echo "main moved during the push — retrying."
+          done
           echo "Published $(git rev-parse --short HEAD)."
           [ -n "$REPLY" ] || REPLY="🎬 The storybook is ready — open the story in the reader and play it under **🎬 Storybook**."
           gh issue comment "$ISSUE" --body "$REPLY"
@@ -292,23 +303,26 @@ jobs:
           git config --local --unset-all http.https://github.com/.extraheader || true
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git fetch origin main
-          BAD=$(git diff --name-only "$BEFORE" origin/main |
-                grep -Ev '^(storybook/|stories/story-[0-9]+\.storybook\.json$)' || true)
+          # only this run's commits (the identity set in "Decide what to draw");
+          # other pushes to main during the run are none of the guard's business
+          ME="claude-storybook@users.noreply.github.com"
+          OURS=$(git log --format=%H --author="$ME" "$BEFORE"..origin/main)
+          BAD=$(for c in $OURS; do git show --name-only --format= "$c"; done |
+                grep -Ev '^(storybook/|stories/story-[0-9]+\.storybook\.json$)' | sort -u || true)
           if [ -n "$BAD" ]; then
-            echo "::error::Storybook run modified files outside its lane: $BAD — reverting."
-            git config user.name "storybook guard"
-            git config user.email "noreply@anthropic.com"
+            echo "::error::Storybook run modified files outside its lane: $BAD — reverting its commits."
             git reset --hard -q
             git clean -fdq
             git checkout -q -B guard origin/main
-            while IFS= read -r f; do
-              if git cat-file -e "$BEFORE:$f" 2>/dev/null; then git checkout -q "$BEFORE" -- "$f"
-              else git rm -q --ignore-unmatch -- "$f"; fi
-            done <<< "$BAD"
-            git commit -q -m "Guard: revert storybook run's changes outside storybook files"
+            for c in $OURS; do   # newest first
+              git revert --no-edit "$c" || { git revert --abort || true;
+                gh issue comment "${{ github.event.issue.number }}" --body \
+                  "⚠️ The storybook run changed files it may not touch ($(echo $BAD)) and the guard couldn't revert it automatically — please check main by hand."
+                exit 1; }
+            done
             git push -q origin guard:main
             gh issue comment "${{ github.event.issue.number }}" --body \
-              "⚠️ The storybook run changed files it may not touch ($(echo $BAD)). Those changes were reverted automatically."
+              "⚠️ The storybook run changed files it may not touch ($(echo $BAD)). Its commits were reverted automatically."
             exit 1
           fi
           echo "Only storybook files changed."
