@@ -14,7 +14,11 @@ The mutable learner-state companion to `CLAUDE.md` (the static method). While th
 
 <!-- TEMPLATE: starting point for a true beginner: very short stories (8–12 lines),
      2–3 new words per story, fully word-spaced. Adjust from the learner's first
-     issue and ratchet as they progress. -->
+     issue and ratchet as they progress. Keep the Storybooks line below when
+     filling this section in. -->
+
+- Storybooks: off
+  (animated storybooks for new stories — see "Animated storybooks" in CLAUDE.md. The learner switches them on or off with a from-now-on request; any single story can also get one from the reader's 🎨 Make storybook button.)
 
 ## Character roster
 
